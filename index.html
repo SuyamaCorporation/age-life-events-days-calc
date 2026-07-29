@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>年齢・人生イベント 日数計算機</title>
+<script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-900 text-white min-h-screen p-4">
+<div class="max-w-3xl mx-auto">
+  <h1 class="text-2xl font-bold text-center mb-1">⏰ 年齢・人生イベント 日数計算機</h1>
+  <p class="text-gray-400 text-sm text-center mb-4">あなたの人生を数字で見る</p>
+
+  <div class="bg-gray-800 rounded-lg p-4 mb-4">
+    <label class="block text-sm font-semibold mb-2" for="birthDate">生年月日:</label>
+    <input type="date" id="birthDate" class="w-full md:w-auto bg-gray-700 rounded px-3 py-2" aria-label="生年月日">
+    <button id="calcAge" class="ml-0 md:ml-2 mt-2 md:mt-0 bg-blue-600 hover:bg-blue-700 px-4 py-2 rounded font-semibold transition" aria-label="計算する">📊 計算</button>
+  </div>
+
+  <div id="ageStats" class="hidden grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
+    <div class="bg-blue-900 bg-opacity-40 rounded-lg p-3 text-center border border-blue-700">
+      <div class="text-3xl font-bold text-blue-300" id="ageYears">0</div>
+      <div class="text-xs text-gray-400 mt-1">歳</div>
+    </div>
+    <div class="bg-purple-900 bg-opacity-40 rounded-lg p-3 text-center border border-purple-700">
+      <div class="text-2xl font-bold text-purple-300" id="ageDays">0</div>
+      <div class="text-xs text-gray-400 mt-1">日間生きた</div>
+    </div>
+    <div class="bg-orange-900 bg-opacity-40 rounded-lg p-3 text-center border border-orange-700">
+      <div class="text-2xl font-bold text-orange-300" id="ageHours">0</div>
+      <div class="text-xs text-gray-400 mt-1">時間</div>
+    </div>
+    <div class="bg-red-900 bg-opacity-40 rounded-lg p-3 text-center border border-red-700">
+      <div class="text-2xl font-bold text-red-300" id="ageSeconds">0</div>
+      <div class="text-xs text-gray-400 mt-1">秒</div>
+    </div>
+  </div>
+
+  <div id="milestones" class="hidden bg-gray-800 rounded-lg p-4 mb-4">
+    <h2 class="font-semibold text-yellow-300 mb-3">📅 人生の節目</h2>
+    <div id="milestoneList" class="space-y-2"></div>
+  </div>
+
+  <div class="bg-gray-800 rounded-lg p-4 mb-4">
+    <div class="flex justify-between items-center mb-3">
+      <h2 class="font-semibold text-yellow-300">📌 記念日を追加</h2>
+    </div>
+    <div class="flex gap-2 mb-3 flex-wrap">
+      <input type="text" id="eventName" placeholder="イベント名" class="flex-1 min-w-32 bg-gray-700 rounded px-3 py-2 text-sm" aria-label="イベント名">
+      <input type="date" id="eventDate" class="bg-gray-700 rounded px-3 py-2 text-sm" aria-label="イベントの日付">
+      <button id="addEvent" class="bg-green-600 hover:bg-green-700 px-3 py-2 rounded text-sm transition" aria-label="記念日を追加">追加</button>
+    </div>
+    <div id="eventList" class="space-y-2"></div>
+  </div>
+</div>
+
+<script>
+const LS_EVENTS='age_calc_events';
+const LS_BIRTH='age_calc_birth';
+let events=JSON.parse(localStorage.getItem(LS_EVENTS)||'[]');
+let timer=null, birthDate=null;
+
+function escHtml(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function save() { localStorage.setItem(LS_EVENTS,JSON.stringify(events)); }
+
+const storedBirth=localStorage.getItem(LS_BIRTH);
+if(storedBirth) { document.getElementById('birthDate').value=storedBirth; }
+
+function fmt(n) { return Math.floor(n).toLocaleString('ja-JP'); }
+
+function calc() {
+  const dateStr=document.getElementById('birthDate').value;
+  if(!dateStr) return;
+  localStorage.setItem(LS_BIRTH,dateStr);
+  birthDate=new Date(dateStr);
+  document.getElementById('ageStats').classList.remove('hidden');
+  document.getElementById('milestones').classList.remove('hidden');
+  if(timer) clearInterval(timer);
+  updateCounters();
+  timer=setInterval(updateCounters,1000);
+  renderMilestones();
+  renderEvents();
+}
+
+function updateCounters() {
+  if(!birthDate) return;
+  const now=new Date();
+  const diffMs=now-birthDate;
+  const diffSec=diffMs/1000;
+  const diffMin=diffSec/60;
+  const diffH=diffMin/60;
+  const diffDays=diffH/24;
+
+  // Age
+  let years=now.getFullYear()-birthDate.getFullYear();
+  const mDiff=now.getMonth()-birthDate.getMonth();
+  if(mDiff<0||(mDiff===0&&now.getDate()<birthDate.getDate())) years--;
+  document.getElementById('ageYears').textContent=years;
+  document.getElementById('ageDays').textContent=fmt(diffDays);
+  document.getElementById('ageHours').textContent=fmt(diffH);
+  document.getElementById('ageSeconds').textContent=fmt(diffSec);
+}
+
+function renderMilestones() {
+  if(!birthDate) return;
+  const now=new Date();
+  const list=document.getElementById('milestoneList');
+  list.innerHTML='';
+
+  const milestones=[
+    {label:'次の誕生日まで',fn:()=>{
+      const next=new Date(birthDate);
+      next.setFullYear(now.getFullYear());
+      if(next<=now) next.setFullYear(now.getFullYear()+1);
+      const diff=next-now;
+      const days=Math.floor(diff/86400000);
+      const h=Math.floor((diff%86400000)/3600000);
+      const m=Math.floor((diff%3600000)/60000);
+      return `${days}日 ${h}時間 ${m}分`;
+    }},
+    {label:'1万日記念日',fn:()=>{
+      const d=new Date(birthDate.getTime()+10000*86400000);
+      const diff=d-now;
+      if(diff<0) return `${new Date(d).toLocaleDateString('ja-JP')} (${Math.abs(Math.floor(diff/86400000))}日前に通過)`;
+      return `${d.toLocaleDateString('ja-JP')} (あと${Math.floor(diff/86400000)}日)`;
+    }},
+    {label:'還暦 (60歳) まで',fn:()=>{
+      const d=new Date(birthDate);
+      d.setFullYear(birthDate.getFullYear()+60);
+      const diff=d-now;
+      if(diff<0) return '通過済み🎊';
+      return `${d.toLocaleDateString('ja-JP')} (あと${Math.floor(diff/86400000)}日)`;
+    }},
+    {label:'古希 (70歳) まで',fn:()=>{
+      const d=new Date(birthDate);
+      d.setFullYear(birthDate.getFullYear()+70);
+      const diff=d-now;
+      if(diff<0) return '通過済み🎊';
+      return `${d.toLocaleDateString('ja-JP')} (あと${Math.floor(diff/86400000)}日)`;
+    }},
+    {label:'誕生から1億秒',fn:()=>{
+      const d=new Date(birthDate.getTime()+100000000*1000);
+      const diff=d-now;
+      if(diff<0) return `${d.toLocaleDateString('ja-JP')} (通過済み)`;
+      return `${d.toLocaleDateString('ja-JP')} (あと${Math.floor(diff/86400000)}日)`;
+    }},
+  ];
+
+  milestones.forEach(m=>{
+    const div=document.createElement('div');
+    div.className='flex justify-between bg-gray-700 rounded px-3 py-2 text-sm';
+    div.innerHTML=`<span class="text-gray-300">${m.label}</span><span class="text-yellow-300 font-semibold text-right">${m.fn()}</span>`;
+    list.appendChild(div);
+  });
+}
+
+function renderEvents() {
+  const list=document.getElementById('eventList');
+  list.innerHTML='';
+  events.forEach((ev,i)=>{
+    const evDate=new Date(ev.date);
+    const now=new Date();
+    const diff=Math.round((evDate-now)/86400000);
+    const diffText=diff>0?`あと${diff}日`:(diff===0?'今日！':`${Math.abs(diff)}日前`);
+    const div=document.createElement('div');
+    div.className='flex justify-between items-center bg-gray-700 rounded px-3 py-2 text-sm';
+    div.innerHTML=`
+      <div>
+        <span class="font-semibold">${escHtml(ev.name)}</span>
+        <span class="text-gray-400 text-xs ml-2">${evDate.toLocaleDateString('ja-JP')}</span>
+      </div>
+      <div class="flex items-center gap-2">
+        <span class="${diff>0?'text-green-300':diff===0?'text-yellow-300':'text-gray-400'} font-bold text-xs">${diffText}</span>
+        <button class="text-gray-500 hover:text-red-400 text-xs" data-idx="${i}" aria-label="${escHtml(ev.name)}を削除">✕</button>
+      </div>`;
+    list.appendChild(div);
+  });
+  document.querySelectorAll('[data-idx]').forEach(btn=>btn.addEventListener('click',()=>{
+    events.splice(parseInt(btn.dataset.idx),1); save(); renderEvents();
+  }));
+}
+
+document.getElementById('calcAge').addEventListener('click',calc);
+document.getElementById('birthDate').addEventListener('change',calc);
+
+document.getElementById('addEvent').addEventListener('click',()=>{
+  const name=document.getElementById('eventName').value.trim();
+  const date=document.getElementById('eventDate').value;
+  if(!name||!date) return;
+  events.push({name,date});
+  save();
+  document.getElementById('eventName').value='';
+  renderEvents();
+});
+
+if(storedBirth) calc();
+</script>
+</body>
+</html>
